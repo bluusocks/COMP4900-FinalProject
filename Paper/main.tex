@@ -1,0 +1,653 @@
+
+\documentclass[11pt]{article}
+\usepackage{graphicx} % support the \includegraphics command and options
+\usepackage{url}
+\usepackage{enumitem}
+\usepackage{braket}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{multirow}
+
+\usepackage{glossaries}
+\newacronym{ip}{IP}{the Internet Protocol}
+\newacronym{qkd}{QKD}{Quantum Key Distribution}
+\newacronym{eksqpc}{EKSQPC}{Economic Keyless Semi-Quantum Point-to-point Communication}
+\newacronym{reksqpc}{REKSQPC}{Rate Estimation EKSQPC}
+\newacronym{mra}{MRA}{Measure and Replay Attack}
+\newacronym{mrad}{MRAD}{Measure and Replay Attack Detection}
+\newacronym{obp}{OBP}{One-bit Protocol}
+\newacronym{pms}{PMs}{Positive MRADs}
+
+
+\title{Economic Keyless Semi-Quantum Point-to-point Communication Project Report}
+\author{Quan Dam and Jakob Nix}
+
+\begin{document}
+\maketitle
+
+\section{Introduction}
+
+\subsection{Context}
+
+Based on ~\cite{lu2019}, \gls*{eksqpc} is an algorithm to ensure secure quantum communication. This is similar to \gls*{qkd}, although \gls{eksqpc} has the added focus of minimizing the requirement of quantum infrastructure on the side of the receiver.
+\gls{eksqpc} requires background information regarding quantum teleportation, quantum entanglement, EPR pairs (particularly $\ket{\Phi^+}$ and $\ket{\Psi^-}$, and Bell measurement. Since \gls{eksqpc} also focuses on the security aspect of communication, it requires \gls*{mra} to simulate
+attacks from an adversary. The existence of \gls{mra} requires an ability to detect it, in this case \gls{mrad} for \gls{eksqpc}, which requires the use of EPR pairs and Bell measurement that were mentioned previously.
+
+\subsection{Problem Statement}
+
+There are three major problems that we address in this project:
+\begin{enumerate}
+    \item Point-to-Point communication using the quantum element
+    \item Secured communication
+    \item Distinction between noise from the environment and an attack from an adversary
+\end{enumerate}
+The first and the second problems are self-evident in this project. The goal is to develop a quantum communication protocol in which the requirements of propagation of data between two endpoints, and the security of said propagation, are satisfied. Those two requirements are satisfied by \gls{eksqpc} theoretically. However, due to current hardware limitations, the entanglement between qubits can be broken due to noise and hardware faults which can cause false positives (i.e., \gls{eksqpc} detects an adversary while there are none). This is a problem that we need to address for \gls{eksqpc} to be able to be used practically, thus, the need for \gls*{reksqpc}.
+
+\subsection{Result}
+
+In this project, we are able to implement the simulations with both \gls{mra} and environmental disturbance within the connection for both \gls{eksqpc} and \gls{reksqpc}. The simulations are written in Python using the following libraries:
+\begin{enumerate}
+    \item math
+    \item numpy
+    \item qit
+    \item panda
+    \item scipy
+\end{enumerate}
+Our simulations closely follow the procedures of \gls{eksqpc} and \gls{reksqpc} described in ~\cite{lu2019}.
+\subsection{Outline}
+
+The rest of this report is structured as follows.
+Section~\ref{backgroundwork} presents background information relevant to this project.
+Section~\ref{result} describes in detail the results obtained.
+The results are evaluated in Section~\ref{evaluation}.
+We conclude with Section~\ref{conclusion}.
+
+\section{Background Information}\label{backgroundwork}
+
+\subsection{Entanglement}
+Quantum entanglement is one of the most important concepts regarding quantum computing and quantum communication. Summarized from ~\cite{michel2025}, it is a phenomenon where the the state of a qubit is dependent on other qubits that it entangles with, regardless of physical distance between the qubits. For example, we have an EPR pair $\ket{\Phi^+}=\frac{\ket{00}+\ket{11}}{\sqrt{2}}$ which is an entanglement of two qubits. When one of the qubit is collapsed, for example, $\ket{0}$, then due to the entanglement, the other qubit is also collapsed into $\ket{0}$ and vice versa.
+\subsection{EPR pair}
+EPR pairs are the qubit entanglement method that we use in this project. Based on Figure 1, the EPR pair can be created using two basic qubit states (i.e., $\ket{0}$ and $\ket{1}$) in which the control bit (i.e., $\gamma_A$) must go through a Hadamard gate before applying a CNOT gate. As a result, it forms a superposition state and the entanglement of two qubits which is an EPR pair.
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\linewidth]{genericBellState.png}
+    \caption{A generic quantum circuit that produce an EPR pair.}
+    \label{genericeprcircuit}
+\end{figure}
+\begin{table}[h]
+    \centering
+    \begin{tabular}{|c|c|c|}
+        \hline
+        Basic state & $\ket{0}$ & $\ket{1}$ \\ \hline
+        $\ket{0}$ & $\ket{\Phi^+}$ & $\ket{\Phi^-}$ \\ \hline
+        $\ket{1}$ & $\ket{\Psi^+}$ & $\ket{\Psi^-}$ \\ \hline
+    \end{tabular}
+    \caption{A table that represents EPR states that can be generate from two basic states based on Figure 1, where the the basis state $\gamma_A$ is represented through the columns and the basis state of $\gamma_B$ is represented through the rows of the table.}
+    \label{eprtable}
+\end{table}
+
+In this project, we only use $\ket{\Phi^+}=\frac{\ket{00}+\ket{11}}{\sqrt{2}}$ and $\ket{\Psi^-}=\frac{\ket{01}-\ket{10}}{\sqrt{2}}$,  which based on Table 1, the basic state of both $\gamma_A$ and $\gamma_B$ must both be the same (i.e., $\ket{0}$ or $\ket{1}$) to generate $\ket{\Phi^+}$ and $\ket{\Psi^-}$.
+
+\subsection{Teleportation}
+Teleportation is another important quantum concept for this project. Essentially from~\cite{michel2025}, teleportation refers to the transfer of a data qubit from a location to another location regardless of distance. It is based on the entanglement of a qubit that we have explained previously. To be more specific, assume we have an EPR pair. Then, we take one entangled qubit from the EPR pair and place it at any arbitrary location. The phenomenon of teleportation occurs when one of the entangled qubits is being measured or disturbed (we call this qubit qubit \#1). At the same time, the superposition state of the EPR pair collapses, and the state of other entangled qubit (we call this qubit qubit \#2) that is not being measured or disturbed can be determined based on the state of qubit\#1. Even though two qubits are physically separated, the state of qubit \#2 is determined due to the entanglement with qubit \#1 and the teleportation of qubit data. This concept of teleportation is the basis of \gls{eksqpc}.
+
+\subsection{Bell measurement}
+
+The Bell measurement can be represented as in Figure 2. We can observe that the order of the CNOT gate and the Hadamard gate from the Bell measurement circuit is reversed compared to the circuit that is used to generate an EPR pair. It is because both the CNOT gate and Hadamard gate are unitary and the EPR pair will revert back into two qubits of the basic state that made up that same EPR pair. The whole procedure before making any measurement can be represented as in Figure 3. To be more specific, we can explain Figure 3 in a mathematical way.
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\linewidth]{genericBellMeasurement.png}
+    \caption{A generic quantum circuit that measures an EPR pair}
+    \label{genericbellmeas}
+\end{figure}
+
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\linewidth]{genericBellStateAndMeasure.png}
+    \caption{Explanation for unitary matrices}
+    \label{genericbellgeneratemeas}
+\end{figure}
+
+$$
+H = \frac{1}{\sqrt{2}}
+\begin{bmatrix}
+1 & 1 \\
+1 & -1
+\end{bmatrix},
+I =
+\begin{bmatrix}
+1 & 0 \\
+0 & 1
+\end{bmatrix},
+CNOT =
+\begin{bmatrix}
+    1 & 0 & 0 & 0 \\
+    0 & 1 & 0 & 0 \\
+    0 & 0 & 0 & 1 \\
+    0 & 0 & 1 & 0
+\end{bmatrix}
+$$
+
+The circuit shown in Figure 3 can be represented as $\left( H \otimes I \right)*CNOT*CNOT*\left( H \otimes I \right)*\ket{\gamma_A\gamma_B}$ in mathematical expression. First, we need to calculate $\left( H \otimes I \right)$.
+$$
+\left( H \otimes I \right) =
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+1 & 1 \\
+1 & -1
+\end{bmatrix} \otimes
+\begin{bmatrix}
+1 & 0 \\
+0 & 1
+\end{bmatrix} =
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}
+$$
+
+The whole $\left( H \otimes I \right)*CNOT*CNOT*\left( H \otimes I \right)$ expression if represented as matrices:
+
+$$
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}*
+\begin{bmatrix}
+    1 & 0 & 0 & 0 \\
+    0 & 1 & 0 & 0 \\
+    0 & 0 & 0 & 1 \\
+    0 & 0 & 1 & 0
+\end{bmatrix}*
+\begin{bmatrix}
+    1 & 0 & 0 & 0 \\
+    0 & 1 & 0 & 0 \\
+    0 & 0 & 0 & 1 \\
+    0 & 0 & 1 & 0
+\end{bmatrix}*
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}
+$$
+$$
+=
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}*
+\begin{bmatrix}
+    1 & 0 & 0 & 0 \\
+    0 & 1 & 0 & 0 \\
+    0 & 0 & 1 & 0 \\
+    0 & 0 & 0 & 1
+\end{bmatrix}*
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}
+$$
+$$
+=
+\frac{1}{2}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}*
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}
+=
+\frac{1}{2}
+\begin{bmatrix}
+    2 & 0 & 0 & 0 \\
+    0 & 2 & 0 & 0 \\
+    0 & 0 & 2 & 0 \\
+    0 & 0 & 0 & 2
+\end{bmatrix}
+=
+\begin{bmatrix}
+    1 & 0 & 0 & 0 \\
+    0 & 1 & 0 & 0 \\
+    0 & 0 & 1 & 0 \\
+    0 & 0 & 0 & 1
+\end{bmatrix}
+= \left( I \otimes I \right)
+$$
+
+So, the expression $\left( H \otimes I \right)*CNOT*CNOT*\left( H \otimes I \right)*\ket{\gamma_A\gamma_B} = \left( I \otimes I \right)*\ket{\gamma_A\gamma_B}=\ket{\gamma_A\gamma_B}$. Thus, the Bell measurement will measure $\gamma_A$ and $\gamma_B$ in terms of the cbit (i.e., $\ket{0}$ measures as 0, $\ket{1}$ measures as 1).
+
+This begs the question of what happens if a pair of basic state qubits (i.e., $\ket{00}$, $\ket{01}$, $\ket{10}$, and $\ket{11}$) go through the Bell measurement? We can make an example using $\ket{00}$. In this case, The mathematical expression would be $\left( H \otimes I \right)*CNOT*\ket{00}$
+
+$$
+\ket{00}=
+\begin{bmatrix}
+    1 \\
+    0 \\
+    0 \\
+    0
+\end{bmatrix},
+CNOT =
+\begin{bmatrix}
+    1 & 0 & 0 & 0 \\
+    0 & 1 & 0 & 0 \\
+    0 & 0 & 0 & 1 \\
+    0 & 0 & 1 & 0
+\end{bmatrix},
+\left( H \otimes I \right) =
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}
+$$
+$$
+=
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}*
+\begin{bmatrix}
+    1 & 0 & 0 & 0 \\
+    0 & 1 & 0 & 0 \\
+    0 & 0 & 0 & 1 \\
+    0 & 0 & 1 & 0
+\end{bmatrix}*
+\begin{bmatrix}
+    1 \\
+    0 \\
+    0 \\
+    0
+\end{bmatrix}
+$$
+$$
+=
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 & 0 & 1 & 0 \\
+    0 & 1 & 0 & 1 \\
+    1 & 0 & -1 & 0 \\
+    0 & 1 & 0 & -1
+\end{bmatrix}*
+\begin{bmatrix}
+    1 \\
+    0 \\
+    0 \\
+    0
+\end{bmatrix}
+=
+\frac{1}{\sqrt{2}}
+\begin{bmatrix}
+    1 \\
+    0 \\
+    1 \\
+    0
+\end{bmatrix}
+=
+\frac{\ket{00}+\ket{10}}{\sqrt{2}}
+$$
+
+As we can observe, after measuring, the combination of cbits can either be 00 or 10 with 0.5 chance. So, based on this calculation we can make a table that traces the basis state of each pair of qubits that produce the corresponding pair of cbits.
+
+\begin{table}[h]
+\centering
+\begin{tabular}{|l|l|l|l|}
+    \hline
+    $\ket{\gamma_A\gamma_B}$ & Cbits $c_1c_2$& $\ket{\gamma_A\gamma_B}$ & Cbits $c_1c_2$\\ \hline
+    \multirow{2}{*}{$\ket{00}$} & 00 & \multirow{2}{*}{$\ket{01}$} & 01 \\ \cline{2-2} \cline{4-4}
+                      & 10 &                   & 11 \\ \hline
+    \multirow{2}{*}{$\ket{10}$} & 01 & \multirow{2}{*}{$\ket{11}$} & 00 \\ \cline{2-2} \cline{4-4}
+                      & 11 &                   & 10 \\ \hline
+    \end{tabular}
+    \caption{Bell measurement results from all the combinations of pairs of basic state qubits $\ket{\gamma_A\gamma_B}$ (i.e., $\ket{00}$, $\ket{01}$, $\ket{10}$, and $\ket{11}$) based on Figure 2. All the cbits have 0.5 chance of appearance after measuring.}
+    \label{basicstatebellmeas}
+\end{table}
+
+\subsection{\gls{mra}}
+Based on ~\cite{lu2019}, \gls{mra} refers to a simplification of the man-in-the-middle attack, where Eve (i.e., an adversary) has already been in the connection between Alice and Bob (i.e., two endpoints). Furthermore, Eve has the ability to measure the qubit that Alice sends to Bob in the Z-basis, and replay a new qubit based on the result of the qubit that Eve has measured previously. For example, if the qubit that Eve measured happened to be 0, Eve will replay (i.e., prepare and send) $\ket{0}$ to Bob, otherwise Eve will replay $\ket{1}$. These procedures are the basis for the simulation of adversary attacks in this project.
+\begin{figure}
+    \centering
+    \includegraphics[width=0.5\linewidth]{mradiagram.drawio.png}
+    \caption{General \gls{mra} diagram, where Eve is an adversary that acts as described in the \gls{mra} sub-section}
+    \label{generalmra}
+\end{figure}
+\subsection{{\gls{mrad}}}
+In the discussion of \gls{mrad}, the procedure can be described as,
+\begin{enumerate}
+    \item Alice prepares an EPR pair called a probing bit (dummy bit). If the bit is 0, Alice will generate $\ket{\Phi^+}$, otherwise Alice will generate $\ket{\Psi^-}$.
+    \item Alice keeps one qubit of the EPR pair that we call $\ket{\gamma_A}$, and Alice sends the remaining qubit to Bob in which we call $\ket{\gamma_B}$.
+    \item Bob receives $\ket{\gamma_B}$ and instead of measuring it, Bob reflects $\ket{\gamma_B}$ back to Alice.
+    \item Alice receives and re-combines $\ket{\gamma_B}$ with $\ket{\gamma_A}$, then Alice performs Bell measurement. Based on Table \ref{eprtable}, if the adversary did not perform \gls{mra} or there was no disturbance from the environment, then the cbit pair that Alice measures will be 00 if she generated $\ket{\Phi^+}$ or 11 if she generated $\ket{\Phi^-}$, and Alice can confirm the connection is secured. However, if the adversary performed \gls{mra} or there was disturbance from the environment, then the cbits pair can be any value from Table 2.
+\end{enumerate}
+
+For example, Alice generates and sends $\ket{\Phi^+}$ to Bob. But, Eve performs a \gls{mra} on $\ket{\gamma_B}$ and replays $\ket{0}$ to Bob. At the same time, the superposition state of the entangled qubit is collapsed, and since Eve replays $\ket{0}$, it implies Eve measured $\ket{\gamma_B}$ to be cbit 0, hence, $\ket{\gamma_A}$ that Alice is currently holding is collapsed into $\ket{0}$. After Bob received the qubit from Alice (Bob does not know the qubit was from Eve), Bob reflects it back to Alice (i.e., reflects $\ket{0}$ from Eve to Alice). Alice receives and re-combines $\ket{0}$ with $\ket{\gamma_A}$ ($\ket{\gamma_A}$ has already collapsed to $\ket{0}$). When Alice performs Bell measurement on $\ket{00}$ (after Alice re-combined the qubit pair), based on Table 2, there is 0.5 chance that the cbit pair will be 00 and 0.5 chance of being 10. In the case of 00, Alice will not know Eve is in the connection since $\ket{\Phi^+}$ results in cbits 00 after performing Bell measurement. However, in the case of 10, Alice will be able to detect Eve. Overall, Alice will have a 0.5 probability of detecting Eve using this procedure.
+
+In general, since Alice has only prepared and sent $\ket{\Phi^+}$ in which case has 0.5 of being $\ket{00}$ and $\ket{11}$, and $\ket{\Psi^-}$ in which case has 0.5 of being $\ket{01}$ and $\ket{10}$ when the superposition state of $\ket{\gamma_A\gamma_B}$ is collapsed (i.e., when Eve measures $\ket{\gamma_B}$). Based on Table 2, there is 0.5 chance that Alice correctly detects \gls{mra} overall (i.e., Alice cannot correctly detect \gls{mra} if the result of the Bell measurement is 00 for $\ket{\Phi^+}$ and 11 for $\ket{\Psi^-}$). Thus, based on ~\cite{lu2019}, it provides that when Eve attacks the probing bit, there is 0.5 chance for \gls{mrad} to detect \gls{mra} and 0.5 chance for \gls{mrad} failing to detect \gls{mra}.
+
+Assume that we have an n-length sequence of probing bits. The probability that \gls{mrad} can detect \gls{mra} (i.e., $P[MRAD\,success]$) is $1-$probability that \gls{mrad} fails to detect \gls{mra} (i.e., $P[MRAD\,fail]$) to the power of $n$. For further explanation, $P[MRAD\,fail]$ over the n probing bits is $P[MRAD\,fail]^n$, since we need the \gls{mrad} to fail in all n occurrences as at least one success from \gls{mrad} regardless of the position of probing can successfully detect \gls{mra}. Hence, $P[MRAD\,success]=1-P[MRAD\,fail]^n$. Since $P[MRAD\,fail]=0.5$ based on what we have discussed earlier in this sub-section, thus,
+$$P[MRAD\,success]=1-0.5^n$$
+\subsection{{\gls{eksqpc}}}
+So far, we have discussed about how the protocol detects \gls{mra} within the connection, but we have yet to talk about the procedure of communication (i.e., how can the message from Alice is sent to Bob). From~\cite{lu2019}, we can describe the transfer of one-bit message from Alice to Bob using \gls*{obp}. The protocol involves these steps:
+\begin{enumerate}
+    \item Alice prepares an EPR pair randomly (i.e., $\ket{\Phi^+}$ or $\ket{\Psi^-}$).
+    \item Similar to the \gls{mrad}, Alice keeps one qubit of the pair (i.e., $\ket{\gamma_A}$), and sends the remaining qubit to Bob (i.e., $\ket{\gamma_B}$).
+    \item Bob receives the qubit that was sent by Alice, and measures that qubit in the Z-basis.
+    \item Simultaneously, Bob sends a prepared $\ket{0}$ which we call $\ket{\gamma_B^*}$ to Alice. Also, Bob sends a cbit message (indicate with binary 1) through a classical channel to Alice that Bob has measured $\ket{\gamma_B}$.
+    \item Since the superposition state of the EPR pair has been collapsed, $\ket{\gamma_A}$ can be determined. After Alice has received $\ket{\gamma_B^*}$ from Bob, Alice combines them together into $\ket{\gamma_A\gamma_B^*}$.
+    \item Alice uses the Bell measurement to measure $\ket{\gamma_A\gamma_B^*}$, which the results in the cbit pair $c_1c_2$. Based on Table 2, since $\ket{\gamma_B^*}$ is always be $\ket{0}$, if $c_1c_2$ is 00 or 10, then it implies that $\ket{\gamma_A}$ is $\ket{0}$. The same argument can be made when $c_1c_2$ is 01 or 11 which implies $\ket{\gamma_A}$ is $\ket{1}$. Given the fact that Alice knows which EPR pair that she chose (i.e., either $\ket{\Phi^+}$ or $\ket{\Psi^-}$), Alice can know the result of the measurement of $\ket{\gamma_B}$ that was performed by Bob in Step 3. For example, if Alice chooses $\ket{\Psi^-}$ and $c_1c_2$ is measured to be 10, Alice will know that the result of the measurement that Bob performed is 1 since $c_1c_2$ implies $\ket{\gamma_A}$ is $\ket{0}$ which implies the EPR pair $\ket{\gamma_A\gamma_B}$is collapsed into $\ket{01}$.
+    \item Alice compares the message bit with the result from Bob's measurement that she guessed earlier. If both are the same, then Alice will send a KEEP signal to Bob, otherwise Alice will send a FLIP signal to Bob (i.e., flip the bit from 0 to 1 and 1 to 0) through a classical channel.
+\end{enumerate}
+
+Since \gls{obp} does not have the ability to detect \gls{mra}, we have to implement some types of security measures to protect the protocol from the adversary. For example, assume there is a \gls{mra} within the connection between Alice and Bob and we call the attacker Eve, the simulation can be described with the following steps:
+\begin{enumerate}
+    \item Alice prepares an EPR pair randomly (i.e., $\ket{\Phi^+}$ or $\ket{\Psi^-}$). In this case, Alice chooses $\ket{\Phi^+}$.
+    \item Alice keeps one qubit of the pair (i.e., $\ket{\gamma_A}$), and sends the remaining qubit to Bob (i.e., $\ket{\gamma_B}$).
+    \item Eve decides to read $\ket{\gamma_B}$ that Alice sent to Bob. Eve measures the qubit which the result is cbit of 1.
+    \item Eve replays the qubit based on the result of the measurement in the Z-basis. In this case, Eve replays $\ket{1}$ to Bob.
+    \item Bob receives the qubit from "Alice" (i.e., Bob does not know that qubit was from Eve). Then, Bob measure that qubit in the Z-basis, in which the result is cbit of 1 since the qubit is $\ket{1}$.
+    \item Bob sends a prepared $\ket{0}$ (i.e., $\ket{\gamma_B^*}$) to Alice.
+    \item After Alice has received $\ket{0}$ from Bob, Alice combines $\ket{\gamma_A}$ with $\ket{\gamma_B^*}$.
+    \item Alice uses the Bell measurement to measure $\ket{\gamma_A\gamma_B^*}$ and the result happens to be 01. Alice combines the measurement result with the fact that she used $\ket{\Phi^+}$, Alice then knows Bob's measurement on $\ket{\gamma_B}$ is 1.
+    \item Based on the bit of the message, Alice sends the according correction signal to Bob (i.e., KEEP or FLIP), which can be attacked by Eve.
+\end{enumerate}
+
+Based on an example above, we can observe that \gls{obp} is unsecured against \gls{mra}. Fortunately, we can combine \gls{obp} with \gls{mrad} that we have discussed on the previous section, hence, the existence of \gls{eksqpc}.
+
+Assume we have a message of $m$ length and $n$ probing qubits, the procedure of \gls{eksqpc} can be described as:
+\begin{enumerate}
+    \item Similar to \gls{obp} and \gls{mrad}, Alice prepares $m+n$ random EPR pair.
+    \item Alice keeps one qubit of the pair (i.e., $\ket{\gamma_A}$), and sends the remaining qubit to Bob (i.e., $\ket{\gamma_B}$).
+    \item Bob has two actions to do regarding the $m+n$ qubits that are sent by Alice. He must randomly measure total of $m$ qubits and reflect $n$ qubits.
+    \begin{enumerate}
+        \item If Bob decides to measure the qubit, Alice and Bob follow Step 3 to 7 described in the \gls{obp} section. This process occurs $m$ times.
+        \item If Bob decides to reflect the qubit, Alice and Bob follow Step 3 and 4 described in the \gls{mrad} section. This process occurs $n$ times.
+        \item In either case, Bob keeps a record (i.e., any data structure) of which qubit he measured (indicate by binary 1) and reflected (indicate by binary 0), then notifies to Alice through an encrypted classical channel.
+    \end{enumerate}
+\end{enumerate}
+
+The problem with \gls{eksqpc} is that the protocol is only secure if \gls{mra} happens on probing bits (i.e., if the adversary attack on all of the message bits, then \gls{mrad} cannot detect any attack), but then there is 0.5 chance that \gls{mrad} cannot detect the attack on each independent probing bit. This problem can be mitigated by using large number of message and probing bits, and random measure or reflect on the destination site which we have already accounted for. More analysis on security for \gls{eksqpc} will be discussed on Evaluation section.
+\subsection{{\gls{reksqpc}}}
+\gls{reksqpc} is one solution to mitigate the hardware errors and environmental disturbances that exist in the physical world. It is based on the statistical test of comparing between probability $k$ (i.e., the probability that a probing bit is \textbf{disturbed} or \textbf{attacked}) and probability $w$ (i.e., the probability that a probing bit is \textbf{disturbed}). Our simulation regarding \gls{reksqpc} includes two methods, one is given probability $w$ (i.e., $w$ is known, hence, we do not need to estimate $w$), in the other $w$ is unknown and the estimation of $w$ is needed (i.e., find $\hat{w}$). Based on ~\cite{lu2019}, given probability $p$ where it is the probability of \gls*{pms}, the estimation of $p$ (i.e., $\hat{p}$) can be calculated as:
+$$
+\hat{p}=\frac{Total \, Number \, of \, PMs }{Total \, Number \, of \, probing \, bit}
+$$
+
+Assume in \gls{eksqpc}, Bob reflects $n$ qubits (i.e., there are $n$ probing bits). For each independent probing bit, \gls{mrad} can either detect (denoted by 1) or not detect (denoted by 0) \gls{mra} with the same probability $p$ (i.e., identically distributed). We can denote $D_i$ as a Random Variable for what we described previously where $i$ is a position $i^{th}$ in the sequence of $n$ probing bits. Also, since each probing bit is independent from another, the probability for each of them to be \gls{pms} follows the Bernoulli Distribution (i.e., $D_i$ follows $B(1,p)$ distribution) since there are only two possible discrete outcomes for each probing bit. In other words, $D_i \sim^{idd} B(1,p) $ So, the total number of \gls{pms} (denoted as $C_p$) is
+$$
+C_p=\sum_{i=0}^n D_i\sim \sum_{i=0}^nB(1,p)=B(n,p)
+$$
+Which proves $C_p$ follows a Binomial Distribution $B(n,p)$.
+
+Furthermore, assume we have a Random Variable called $A$, where $P[A_i=1]$ is the probability that an $i^{th}$ probing qubit within the sequence of probing qubits is being disturbed or attacked, otherwise $P[A_i=0]$. So, $P[A_i=1]=k$ and $P[A_i=0]=1-k$. Given this information, we know that $P[D_i=0|A_i=1]=0.5$ since \gls{mrad} has 0.5 chance of detecting \gls{mra} given one probing bit, and $P[D_i=1|A_i=0]=0$ since it is impossible for \gls{mrad} to detect anything if there are no disturbances or \gls{mra} given one probing bit. Based on the Law of total probability, the probability of \gls{pms} can be calculated as
+$$
+p=P[D_i=1]
+$$
+$$
+=P[D_i=1|A_i=1]*P[A_i=1]+P[D_i=1|A_i=0]*P[A_i=0]
+$$
+$$
+=0.5*k+0*(1-k)=0.5*k
+$$
+Combined with $C_p\sim B(n,p)$ that we have proved previously, which has $\mu=np$ and $\sigma^2=np(1-p)$ from ~\cite{geeksforgeeks}. Since $p=0.5k$, hence, $C_p$ has $\mu=0.5nk$ and $\sigma^2=0.5nk(1-0.5k)$.
+
+Based on ~\cite{lu2019}, the Binomial Distribution can be approximated to Normal Distribution with the same $\mu$ and $\sigma^2$ for the sample size to be $\ge\,max\left\{ \frac{45\left( 1-2p\right)^2}{p(1-p)},\frac{14\left|1-6p\left(1-p\right)\right|}{p\left(1-p\right)}\right\}$. Since we have proven $C_p=B(n,p)$ for $n$ is the total number of probing bits and $p$ is the probability that \gls{pms}, we can approximate $C_p$ to have $\mu=0.5k$, $\sigma^2=0.5nk(1-0.5k)$ as long as the total number of probing bits (i.e., $n$) satisfies
+$$
+\iff n\ge\,max\left\{ \frac{45\left( 1-2\left(0.5k\right)\right)^2}{0.5k(1-0.5k)},\frac{14\left|1-6\left(0.5k\right)\left(1-(0.5k\right)\right|}{0.5\left(1-0.5k\right)}\right\}
+$$
+$$
+\iff n\ge\,max\left\{ \frac{90\left( 1-k\right)^2}{k(1-0.5k)},\frac{28\left|1-3k\left(1-(0.5k\right)\right|}{\left(1-0.5k\right)}\right\}
+$$
+
+Also, from ~\cite{statyaleedu}, given the count $X$ of "successes" in a sample of $n$ size form the Binomial Distribution, the sample proportion $\hat{p}$ is the count of $X$ "successes" divided by the sample size (i.e., $n$ in this case). Thus, in our situation, we can calculate $\hat{p}$ by
+$$
+\hat{p}=\frac{\sum_{i=0}^n D_i}{n}=\frac{C_p}{n}
+$$
+Since $p=0.5k$, hence, $\hat{p}=0.5\hat{k}$. This leads to
+$$
+0.5\hat{k}=\frac{C_p}{n} \iff \hat{k}=\frac{2C_p}{n}
+$$
+Furthermore, because $C_p\sim B\left(n,p\right)$ or to be more precise, $C_p\sim B\left(n,\frac{k}{2}\right)$ where $C_p$ can be approximated as $C_p\sim N\left(\mu=0.5nk,\sigma^2=0.5nk\left(1-0.5k\right)\right)$ for $n\ge\,max\left\{ \frac{90\left( 1-k\right)^2}{k(1-0.5k)},\frac{28\left|1-3k\left(1-(0.5k\right)\right|}{\left(1-0.5k\right)}\right\}$. As $\hat{k}=\frac{2C_p}{n}$,
+$$
+\hat{k}\sim N\left(\mu=k,\sigma^2=\frac{2k\left(1-0.5k\right)}{r}\right)\, \left(Based\,on\,Fact\,2\,from\,\cite{lu2019}\right)
+$$
+
+At this point, we need a reminder that we need to compare using the statistical test between the probability $k$ (i.e., the probability that a probing bit is \textbf{disturbed} or \textbf{attacked}) and probability $w$ (i.e., the probability that a probing bit is \textbf{disturbed}), for which we find the estimation for both $k$ and $w$ (i.e., calculate $\hat{k}$ and $\hat{w}$). Previously, we have proved that $\hat{k}=\frac{2C_p}{n}$ where $C_p$ is the total number of \gls{pms} after Alice sent $m+n$ number of $\ket{\gamma_B}$ from the generated EPR pair to Bob. We have not discussed on how to calculate $\hat{w}$, but we can make the same analogy with the calculation of $\hat{k}$, which
+$$
+\hat{w}=\frac{2C_p'}{s}
+$$
+Where $C_p'$ is the total of \gls{pms} from the sequence of $s$ probing bits that Alice sent to Bob (which Bob needs to reflect on all $s$ qubits) before Alice sends $m+n$ number of $\ket{\gamma_B}$. This implies that $\hat{w}\sim N\left( \mu=w,\sigma^2=\frac{2w\left(1-0.5w\right)}{s} \right)$ for $s\ge\,max\left\{ \frac{90\left( 1-w\right)^2}{w(1-0.5w)},\frac{28\left|1-3k\left(1-(0.5w\right)\right|}{\left(1-0.5w\right)}\right\}$.
+
+Generally, if there is no \gls{mra}, $k=w$, or in other words, $k-w=0$. So, our hypothesis testing should be
+$$
+H_o:k=w, \, H_a=k>w
+$$
+We can calculate the Z-score using the calculation
+$$
+Z-score=\frac{X-\mu}{\sigma}=\frac{\left(\hat{k}-\hat{w}\right)-0}{\sqrt{2\hat{v}\left(1-0.5\hat{v}\right)\left(\frac{1}{n}+\frac{1}{s}\right)}}
+$$
+Where $\hat{v}=\frac{2\left(C_p+C_p'\right)}{n+s}$ derived from the difference between $\hat{k}$ and $\hat{w}$ (i.e., Based on Fact 3 from ~\cite{lu2019} where $X=\hat{k}-\hat{w}\sim N\left(\mu=k-w,\sigma^2=\frac{2k\left(1-0.5k\right)}{n} + \frac{2w\left(1-0.5w\right)}{s} \right)$), for which case $k=w$ (i.e., we test for the $H_0$) leads to \\$X\sim N\left(\mu=0,\sigma^2=\frac{2v\left(1-0.5v\right)}{n} + \frac{2v\left(1-0.5v\right)}{s} \right)$
+where $v=w=k$. We simplify the $\sigma^2$ term from the distribution
+$$
+\frac{2v\left(1-0.5v\right)}{n} + \frac{2v\left(1-0.5v\right)}{s}=2v\left(1-0.5v\right)\left(\frac{1}{n}+\frac{1}{s}\right)
+$$
+From ~\cite{pvalue}, we can calculate the p-value from the Z-score based on the Z-table which we can compare with the significant value (i.e., $\alpha$). For p-value $\le \alpha$, we reject $H_o$ and accept $H_a$, otherwise we fail to reject $H_o$ and we can ensure if there is \gls{mra} statistically.
+
+From the start of this section, we also simulate \gls{reksqpc} when $w$ is given, thus, the estimation of $w$ is unnecessary. Z-score in this case is
+$$
+Z-score=\frac{X-\mu}{\sigma}=\frac{\left(\hat{k}-w\right)-0}{\sqrt{\frac{2k\left(1-0.5v\right)}{k}}}\, (1)
+$$
+This is due to $w$ being a constant (i.e., is given), thus, the $\sigma^2$ is 0 (i.e., $w\sim N\left(\mu=w,\sigma^2=0\right)$). Hence, $X=\hat{k}-w\sim N\left( \mu=k-w,\sigma^2=\frac{2k\left(1-0.5k\right)}{n}\right)$. Along with the test for $H_o$ (i.e., $k=w$) which left us with $X=\hat{k}-w\sim N\left( \mu=0,\sigma^2=\frac{2k\left(1-0.5k\right)}{n}\right)$, thus, the calculation of Z-score is to be as (1). Other than the difference of the Z-score's calculation, other procedures for the case of $w$ is given are identical for the case of $w$ is not given (i.e., Alice must estimate for $w$).
+
+Based on what we have discussed on this section so far, we can describe \gls{reksqpc} with the following steps:
+\begin{enumerate}
+    \item If $w$ is not given, Alice sends $s$ probing bits to Bob and Bob reflects all of the qubits. This step assumes there is no \gls{mra} during the propagation of $s$ probing bits.
+    \item Alice calculates for $\hat{w}$. If $w$ is given, $\hat{w}=w$, otherwise $\hat{w}=\frac{2C_p'}{s}$.
+    \item Alice and Bob follow the \gls{eksqpc} that is described in previous section. With regards to \gls{mrad}, instead of terminating the connection with only one \gls{pms}, Alice performs hypothesis testing where $H_o:k=w$ and $H_a:k>w$
+    \item Alice calculates the Z-score based on whether $w$ is given.
+    \item Alice calculates the p-value based on the Z-score.
+    \item Alice compares the p-value with the given significant value, and makes the decision of rejecting $H_o$ based on the comparison. If Alice rejects $H_o$ and accepts $H_a$, then Alice considers the connection unsecured.
+\end{enumerate}
+There are multiple things to note for the \gls{reksqpc}, including:
+\begin{enumerate}
+    \item $s$ must be $\ge\,max\left\{ \frac{90\left( 1-w\right)^2}{w(1-0.5w)},\frac{28\left|1-3k\left(1-(0.5w\right)\right|}{\left(1-0.5w\right)}\right\}$
+    \item $n$ must be $\ge\,max\left\{ \frac{90\left( 1-k\right)^2}{k(1-0.5k)},\frac{28\left|1-3k\left(1-(0.5k\right)\right|}{\left(1-0.5k\right)}\right\}$
+    \item There must be no \gls{mra} during the estimation of $w$. If there is \gls{mra}, there is extremely high chance that \gls{mrad} cannot detect \gls{mra} since in this case $\hat{w}$ would be inflated such that $\hat{w}=\hat{h}$.
+    \item Since \gls{mrad} in \gls{reksqpc} is based on statistics, it can generate Type A errors (i.e., there is \gls{mra} but the \gls{mrad} does not detect it) or Type B error (i.e., there is no \gls{mra} but the \gls{mrad} falsely detects \gls{mra}). We will explore this problem further in the Evaluation section.
+\end{enumerate}
+\eject
+\section{Result}\label{result}
+
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=0.8\linewidth]{EKSQPCFlowchart.png}
+    \caption{Diagram describing the execution flow of the EKSQPC simulation. Each bubble represents a step in the execution flow, with arrows representing the relations between them.}
+    \label{EKSQPCFlow}
+\end{figure}
+
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{REKSQPCFlowchart.png}
+    \caption{Diagram describing the execution flow of the REKSQPC simulation. Each bubble represents a step in the execution flow, with arrows representing the relations between them.}
+    \label{REKSQPCFLow}
+\end{figure}
+
+
+We implemented working simulations of the EKSQPC and REKSQPC models, including simulated MRA performed by an eavesdropper and random environmental disturbance. These simulations were written in Python using the math and numpy libraries for mathematics purposes, the QIT library for quantum circuit simulation, and the pandas and scipy libraries for data modeling. Our code is based of the procedures outlined in section 2. The simulations are written using functional programming rather than object-oriented, so to model execution flow flow-charts were used. See figures 5 and 6 to see the high-level execution flow of the programs.
+
+Flow charts representing the high-level execution flow of the simulations are included in figures 5 and 6.
+
+The control flow of the EKSQPC is roughly as follows: Alice generates a n-qubit message and x dummy qubits. As part of the same step, Alice chooses a random bell state out of $\ket{\Phi^+}$ and $\ket{\Psi^-}$ for each qubit. Then, the qubits are propagated from Alice to Bob. However, Eve will intercept this transmission. Eve will generate a random measure list, and for each qubit selected in the measure list, Eve performs the MRA. Eve then continues sending the message to Bob. When Bob receives the message, he generates a measure/reflect list, where each qubit is chosen to be measured or reflected back to Alice. Them the qubits propagate back to Alice. Next is the MRAD- for each qubit, if Bob measured the qubit, the Eve signals to Bob to either flip or keep each qubit in the message, as described in 2.7. For each qubit Bob reflected, Alice will measure it and check for anomalies, also described in 2.7. If there are no anomalies found, it is assumed there is no adversary and the communication was a success. Otherwise, an adversary is detected and the connection is terminated.
+
+The control flow of the REKSQPC code is roughly as follows: Alice generates a n-qubit message and x dummy qubits. As part of the same step, Alice chooses a random bell state out of $\ket{\phi^+}$ and $\ket{\psi^-}$ for each qubit. Alice will additionally generate and send a list of probing qubits to Bob, and Bob will reflect all of them. The purpose of this ks to get an idea of how many qubits will be disturbed for hardware and environmental reasons, to be used as comparison at a later step. Then, the message qubits are propagated from Alice to Bob. However, these qubits will be randomly disturbed by the environment, and eve will intercept this transmission. Eve will generate a random measure list, and for each qubit selected in the measure list, Eve performs the MRA. Eve then continues sending the message to Bob. When Bob receives the message, he generates a measure/reflect list, where each qubit is chosen to be measured or reflected back to Alice. Them the qubits propagate back to Alice, and are disturbed by hardware and environment on the way. Next is the MRAD- for each qubit, if Bob measured the qubit, the Eve signals to Bob to either flip or keep each qubit in the message, as described in 2.7. Then rate estimation calculations are performed as described in 2.8, on how many qubits Eve detected as being disturbed in the message, compared against the list of reflected probing bits from earlier. If $H_a$ is accepted (i.e., $k>w$), it is assumed there is an adversary. If $H_o$ fails to be rejected (i.e., $k=w$), it is assumed that there is no adversary.
+
+\subsection{EKSQPC Tests}
+
+Tests on the EKSQPC model were run with the standardized values of a message length of 20 qubits, 10 dummy qubits, an probability of an MRA being performed by an eavesdropper at 50\% per qubit. Each iteration of each test is run 50 times to ensure consistency of results. Each test is run for 10 iterations.
+
+The first test tests the EKSQPC model's ability to detect an adversary performing MRAs at increasing probabilities, having the eavesdropper probability starting at 0\% and increasing by 10\% each iteration up to 90\%.
+The ability of the model to detect an adversary given increasing message and dummy qubit numbers was also tested. First independently increasing the message length from 5 to 50, then independently increasing the number of dummy qubits from 0 to 45, then increasing both proportionally from 5 to 50 simultaneously.
+
+
+\subsection{REKSQPC Tests}
+
+Tests on the REKSQPC model were run with the standardized values of a message length of 100 qubits, 100 dummy qubits, a probability of an MRA being performed by an eavesdropper at 25\% per qubit, probability of a qubit being disturbed by the environment or hardware ($w$ level) at 5\%, and the significant level at 0.05. Each iteration of each test is run 10 times to ensure consistency of results. Each test is run for 10 iterations.
+
+The first test tests the REKSQPC model's ability to detect an adversary at increasing MRA probabilities, similar to the first EKSQPC test, starting at 0\% probability of an attack happening per qubit, up to 90\%.
+Then tests are performed on the $w$ level, increasing from 0\% chance a qubit is randomly disturbed up to 45\%.
+The same is done for the significant level, increasing from 0.00 to 0.45.
+
+
+\eject
+\section{Evaluation}\label{evaluation}
+
+There are four possible outcomes for each test iteration of the simulations. Those being:
+
+\begin{enumerate}
+    \item Type A success: Successfully transmitted with no MRA performed.
+    \item Type B success: Successfully detected a present adversary.
+    \item Type A error: Failed to detect MRA.
+    \item Type B error: Wrongful termination with no adversary present.
+\end{enumerate}
+
+Figures 7 through 14 depict the results of the tests described in 3.1 and 3.2. The goal of these tests is to identify trends in the occurrences of these possible outcomes, for the purpose of analyzing and optimizing the effectiveness of the EKSQPC and REKSQPC models.
+
+\subsection{EKSQPC Evaluation}
+
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{probabilityTest.png}
+    \caption{Graph showing the correlation between the number of occurrences of each possible simulation outcome, and the probability of a MRA attack occurring on each qubit in a message.}
+    \label{UML}
+\end{figure}
+
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{messageLengthTest.png}
+    \caption{Graph showing the correlation between the number of occurrences of each possible simulation outcome, and the length of the message sent.}
+    \label{UML}
+\end{figure}
+
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{dummyQubitTest.png}
+    \caption{Graph showing the correlation between the number of occurrences of each possible simulation outcome, and the number of dummy qubits sent with the message.}
+    \label{UML}
+\end{figure}
+
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{dummyQubitMessageTest.png}
+    \caption{Graph showing the correlation between the number of occurrences of each possible simulation outcome, and both the length of the message and number of dummy qubits sent with the message.}
+    \label{UML}
+\end{figure}
+
+The EKSQPC probability test (fig. 7) shows a strong correlation between the ability to successfully detect a present adversary, and the probability of an MRA being performed on each qubit. This makes sense in the EKSQPC model, as the MRAD procedure has a 50\% chance of detecting a present adversary per qubit, so the more qubits the adversary disturbs, the higher the chance of detection by the MRAD. After 70\% chance of MRA per qubit, there are no occurrences of the MRA succeeding, and even at 40 and 50\% MRA odds there are less than 10 occurrences of the attack succeeding over 50 iterations. Even at 10\% of a MRA, while the attack succeeds more than it fails, it still fails roughly half the time.
+
+The EKSQPC message length test (fig. 8) shows no strong trends. failure to detect the adversary is relatively low and consistent, however changing the message length with no other inputs appears to have minimal effect on the chance to detect an adversary.
+
+The EKSQPC dummy qubit test (fig. 9) shows a very strong correlation between the number of dummy qubits in a message and the odds of detecting a MRA. This is logical as the dummy qubits are specifically intended to detect the adversary, and increasing the proportion of dummy qubits to message qubits will swiftly increase the odds of detecting an attacker.
+
+Combining this idea with the result of the message length test (fig. 10), we increase the number of dummy qubits proportionally to the message length. This 1:1 proportion shows the strongest trend yet, with no successful attacks after a message length of 15 qubits, and 10 and 15 qubits having less than 5 successes after 50 iterations.
+
+These tests show that the EKSQPC model is very effective at detecting MRAs, as attackers should rarely be able to measure more than 10\% of any given message, and proportionally increasing the number of dummy qubits with the message length shows that in message lengths 10 qubits and greater, there is little chance of an attacker succeeding even once. In the context of regular communications, where thousands of bits are used per message, this indicates that the EKSQPC method would be effective at stopping MRAs.
+
+\subsection{REKSQPC Evaluation}
+
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{RprobabilityTest.png}
+    \caption{REKSQPC Graph showing the correlation between the number of occurrences of each possible simulation outcome, and the probability of a MRA attack occurring on each qubit in a message.}
+    \label{UML}
+\end{figure}
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{RwTest.png}
+    \caption{REKSQPC Graph showing the correlation between the number of occurrences of each possible simulation outcome, and the probability of any given bit being randomly disturbed due to environmental or hardware reasons.}
+    \label{UML}
+\end{figure}
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{RsigTest.png}
+    \caption{Graph showing the correlation between the number of occurrences of each possible simulation outcome, and the significant level}
+    \label{UML}
+\end{figure}
+\begin{figure}[hbtp]
+    \centering
+    \includegraphics[width=1\linewidth]{sigLevel2.png}
+    \caption{Graph showing the correlation between the number of occurrences of each possible simulation outcome, and the significant level, with no adversary presence.}
+    \label{UML}
+\end{figure}
+
+
+The REKSQPC probability test (fig. 11) shows a very strong correlation between the ability to detect a MRA and the probability that a MRA occurs. Adversary successes only occur in 1 occurrence of 10 at 10\% MRA chance, and do not occur past that. This shows how effective REKSQPC is at detecting an adversary, as it appears to be better than EKSQPC at the lower adversary chances. A significant point to note however, is that with no adversary present, the simulation wrongly terminates 3 out of 10 times. This is not an attractive rate, as these protocols would in theory be in effect with no adversary present most of the time. So while it may be better at detecting adversaries, wrongfully terminating 3 out of 10 times during regular runtime is not ideal.
+
+The w test (fig. 12) shows no real correlation between increasing environmental disturbance and the ability to detect the adversary. This demonstrates the effectiveness of the algorithm at adapting to the random disturbances caused by hardware and the environment, and means the algorithm is functioning as intended.
+
+The significant level test (fig. 13) completely fails to detect the adversary at 0.0, but at any higher level detects a MRA 100\% of the time. This makes sense, as the p-value is always $>$ 0 no matter what, and the p-value is what we compare against the significant level to accept or reject $H_o$. Because of this, if the significant level is 0, the program will always fail to reject $H_o$, making the simulation always succeed without error, even if an MRA is performed. As to why there is only successful detection or failure to detect an adversary, that is due to the MRA being performed with a 25\% chance on each qubit. With 200 total qubits, there is a very high chance that there will be an adversary present in every simulation. However, we can analyze what changing the significant level does in a simulation with no adversary (fig. 14). As we can see, there is a definite positive trend between the number of wrong terminations and increasing the significant level. This is because, as previously discussed, a higher significant level will increase the chance of rejecting $H_o$, and thus terminating the simulation.
+
+These tests show that the REKSQPC model is even more effective at detecting MRAs than the EKSQPC model, as the MRA never succeeds at reasonable message lengths with MRA chance at 20\% per qubit and higher. There is also only 1 occurrence of the adversary succeeding at 10\% adversary presence. The model also proves its effectiveness of adapting to random disturbances in the simulations, as increasing the number of disturbances results in no significant trends in the data. However, the drawback to all of this is that there is a certain amount of false positives that occur during regular operation with no adversary: at 0.05 significant level, 3 out of 10 to 5 out of 10 executions of the simulation wrongfully terminate. Reducing the significant level closer to 0 definitely reduces these wrongful terminations, but results in more failures to detect a present adversary. So either the ability to detect an adversary is sacrificed, or there is an uncomfortably high chance to wrongfully terminate during regular operation.
+
+\section{Conclusion}\label{conclusion}
+
+\subsection{Summary}
+
+The EKSQPC and REKSQPC models are effective ways to transmit quantum data across two points while reducing the required quantum infrastructure on the side of the receiver, and effectively use MRAD to detect eavesdroppers with high accuracy. The EKSQPC model is effective and consistent, with the MRA having a very low chance to succeed at normal message lengths, and the more the adversary tries to read of the messages, there is a very high chance of detecting them.
+The drawback of the EKSQPC model not being able to differentiate disturbances to qubits being caused by adversaries or random noise in the environment is handled effectively by the REKSQPC model, which from testing was able to differentiate these disturbances extremely well, as well as performing better than the EKSQPC model at detecting MRAs during testing. However, the REKSQPC model would wrongfully terminate with no adversary present at a relatively high frequency, which would be very inconvenient during regular use.
+
+\subsection{Relevance}
+
+The content in this paper is heavily intertwined with the topics covered in the Quantum Communication and Networking course. This subject contains many quantum elements, including entanglement, as described in 2.1, Bell pairs and bell measurements, as described in 2.2 and 2.4 respectively, and teleportation, as described in 2.3.
+
+The topic of this paper also covers many communication elements, as the point of the EKSQPC and REKSQPC models is to facilitate secure communications from one point to another with minimal quantum infrastructure required on the side of the receiver. Common communication problems and solutions found to mitigate them are also included in the simulations, such as MRAs performed by an eavesdropper, seen in section 2.5, and hardware and environmental disturbances, as seen in 2.8.
+
+\subsection{Future Work}
+
+While our simulations prove the effectiveness of the EKSQPC and REKSQPC models, they are still merely simulations. A path for future testing would be to attempt to implement these models with real quantum infrastructure. This would give opportunities in particular to see how the REKSQPC model handles real environmental disturbances that occur with real randomness, rather than just simulated disturbances with consistent randomness.
+
+There is also work to be done relating to the functionality of the REKSQPC model. Because the model has a relatively high false positive rate with no adversary present, it would be very inconvenient for regular use. More work should be done to attempt to minimize this- either through tuning variables, or improving the rate calculation equations.
+
+
+
+\section*{Contributions of Team Members}
+
+In a few sentences,
+review the contributions of each team member.
+For example:
+
+\noindent
+{\bf A. Quan Dam} Performed background research, wrote the code for the EKSQPC and REKSQPC algorithms, and wrote sections 1, 2, and 3 of the paper.
+
+\noindent
+{\bf B. Jakob Nix} Wrote tests and analyzed the resulting data, wrote sections 4 and 5, and did final editing.
+
+\noindent
+\bibliographystyle{ieeetr}
+\bibliography{biblio}
+
+
+\end{document}
